@@ -1666,8 +1666,9 @@ function openEditPlanned(id) {
   if (!e) return;
   editTarget = { type: 'plannedExpense', id };
   setEditIncomeOption(false);
-  // 月は設定済みの日付の月、なければ表示中の月で固定
-  const p = e.dateKey ? e.dateKey.split('-').map(Number) : [state.currentYear, state.currentMonth, ''];
+  // 表示中の日付（チェック済みならチェックした日、未チェックなら設定日）の月で固定。日付がなければ表示中の月
+  const info = plannedDayInfo(e, (d.checkedPlanned || {})[id]);
+  const p = info ? info.key.split('-').map(Number) : [state.currentYear, state.currentMonth, ''];
   editTarget.baseYear = p[0];
   editTarget.baseMonth = p[1];
   document.getElementById('edit-date-row').style.display = 'flex';
@@ -1701,9 +1702,14 @@ function openEditDefault(defId) {
   const effective = getEffectiveDefault(base, overrides);
   editTarget = { type: 'default', defId };
   setEditIncomeOption(false);
+  // チェック済み（チェックした日を記録）ならその日付、そうでなければこの月の日
+  const checkedVal = (d.checkedDefaults || {})[defId];
+  const ck = typeof checkedVal === 'string' ? checkedVal.split('-').map(Number) : null;
+  editTarget.baseYear = ck ? ck[0] : state.currentYear;
+  editTarget.baseMonth = ck ? ck[1] : state.currentMonth;
   document.getElementById('edit-date-row').style.display = 'flex';
-  document.getElementById('edit-month-label').textContent = `${state.currentMonth}月`;
-  fillDaySelect('edit-day', 'なし', effective.day || '');
+  document.getElementById('edit-month-label').textContent = `${editTarget.baseMonth}月`;
+  fillDaySelect('edit-day', 'なし', ck ? ck[2] : (effective.day || ''));
   document.getElementById('edit-sheet-title').textContent = '毎月の支出を編集（この月のみ）';
   document.getElementById('edit-category').value = effective.category;
   document.getElementById('edit-item').value = effective.item;
@@ -1747,6 +1753,8 @@ function saveEdit() {
         const dt = calendarDate(dayStr, editTarget.baseYear, editTarget.baseMonth);
         if (!dt) { showToast(`${editTarget.baseMonth}月${dayStr}日はありません`); return; }
         e.dateKey = dateKeyOf(dt);
+        // チェック済みならチェックした日（＝表示・集計に使う日付）も変更
+        if (d.checkedPlanned && d.checkedPlanned[e.id]) d.checkedPlanned[e.id] = e.dateKey;
       } else {
         delete e.dateKey;
       }
@@ -1760,6 +1768,13 @@ function saveEdit() {
     if (dayNum) e.day = dayNum; else delete e.day; // 毎月の日（全月）
   } else {
     const d = getCurrentData();
+    const checkedD = d.checkedDefaults || {};
+    if (dayStr && checkedD[editTarget.defId]) {
+      // チェック済みならチェックした日（＝表示・集計に使う日付）を変更
+      const dt = calendarDate(dayStr, editTarget.baseYear, editTarget.baseMonth);
+      if (!dt) { showToast(`${editTarget.baseMonth}月${dayStr}日はありません`); return; }
+      checkedD[editTarget.defId] = dateKeyOf(dt);
+    }
     d.overrides[editTarget.defId] = { category: cat, item: item || '', amount, day: dayNum, deleted: false }; // day: この月だけの日（null = なし）
   }
 

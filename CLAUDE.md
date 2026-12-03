@@ -239,6 +239,7 @@ Five screens, toggled by `showScreen(name)` which adds/removes the `.active` cla
 - Default entry: optional `day` (global, on `settings.defaults[]`) or per-month `overrides[defId].day` (`null` = none); days past month-end are clamped (`defaultDayDate()`)
 - `checkedPlanned[id]` / `checkedDefaults[defId]` hold the check date `'YYYY-MM-DD'` (older data may hold `true`; treat as a truthy flag)
 - 日別 calendar (`plannedDayInfo()` / `defaultDayInfo()`): checked → counted on the check date (legacy `true` → the set date); unchecked with a date → shown pale as 予定 on that date and excluded from 今日の支出 / 1日平均
+- Editing the date of a checked planned/default entry (this-month edit) also rewrites its check date, and the edit sheet opens on the date currently shown
 
 ### IDs
 - Expense IDs: `String(Date.now())` at creation time
