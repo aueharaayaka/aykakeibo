@@ -150,6 +150,8 @@ There are exactly 10 categories. Do not add or remove them without updating `tag
 
 `貯金使用`, `NISA使用` and `JO1使用` are excluded from cash expense totals in `recalc()`.
 
+合計 (`renderTotalBar()`) = effective defaults + regular expenses + **checked** planned expenses (checking adds, unchecking removes). 「全体」 excludes `収入`, `貯金使用`, `NISA使用`, `JO1使用`; the per-category filters and the 食費 total use the same set. (所持金・残高 in `recalc()` still subtract all planned expenses, checked or not.)
+
 `収入` is selectable only for regular expenses (entry form and the expense edit sheet; hidden for planned/default edits via `setEditIncomeOption()`). Its amount is added to that month's `income` via `addToIncome()` when registered/duplicated/edited and subtracted when deleted/edited away, and it is excluded from all expense totals (所持金・残高・口座残高・合計「全体」). When 口座残高 was entered manually (`accountBalanceInit` set), `sumIncomeEntries()` is added to it.
 
 **Removed category**: `外食` (eating out) was merged into `食費`. `migrateGaishoku()` runs on load and in `renderAll()` to convert any remaining `外食` entries (from old localStorage, cloud sync, or backup files) to `食費`. Do not reintroduce `外食` as a category.

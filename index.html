@@ -1782,12 +1782,17 @@ function closeEditSheet(e) {
 
 // ===== TOTAL BAR =====
 function renderTotalBar() {
-  const allExpenses = getAllExpenses();
+  // 合計の対象：デフォルト＋通常支出＋チェック済みの予定支出（チェックを入れると合計に加算）
+  const d = getCurrentData();
+  const checkedPlanned = d.checkedPlanned || {};
+  const allExpenses = [...getAllExpenses(), ...(d.plannedExpenses || []).filter(e => checkedPlanned[e.id])];
   const filter = state.totalFilter;
   document.getElementById('total-filter-label').textContent = filter;
   let total = 0;
   if (filter === '全体') {
-    total = allExpenses.filter(e => e.category !== '収入').reduce((s, e) => s + e.amount, 0); // 収入は支出合計に含めない
+    // 収入・貯金使用・NISA使用・JO1使用は現金支出ではないので全体の合計に含めない（所持金と同じ）
+    const notSpending = ['収入', '貯金使用', 'NISA使用', 'JO1使用'];
+    total = allExpenses.filter(e => !notSpending.includes(e.category)).reduce((s, e) => s + e.amount, 0);
   } else {
     total = allExpenses.filter(e => e.category === filter).reduce((s, e) => s + e.amount, 0);
   }
