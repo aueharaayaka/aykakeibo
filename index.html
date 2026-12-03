@@ -1442,7 +1442,7 @@ function renderExpenseList() {
     return `
     <div class="expense-row" style="background:#f0f4ff;${isChecked ? 'opacity:0.55;' : ''}">
       <button class="row-check${isChecked ? ' row-check-on' : ''}" onclick="togglePlannedCheck('${e.id}')" title="${isChecked ? '支払済み' : '未払い'}">✓</button>
-      <span class="row-date" style="font-size:10px;color:#ccc;min-width:28px;">${(() => { const info = plannedDayInfo(e, checkedPlanned[e.id]); return info ? keyToMD(info.key) : '予定'; })()}</span>
+      <span class="row-date" style="font-size:10px;color:#ccc;min-width:28px;">${(() => { const info = plannedDayInfo(e, checkedPlanned[e.id], state.currentYear, state.currentMonth); return info ? keyToMD(info.key) : '予定'; })()}</span>
       <span class="row-tag ${tagClass(e.category)}">${e.category}</span>
       <span class="row-item">${e.item || ''}</span>
       <span class="row-amount">${e.amount.toLocaleString()}円</span>
@@ -1614,20 +1614,39 @@ function placeExpense(e, dt) {
   return k;
 }
 
-// 予定支出の日別カレンダー上の日付と状態（actual = 実績 / plan = 予定）
-// チェック済み → チェックした日（古いデータで日付がなければ設定日）に実績。未チェックで日付あり → 設定日に予定
-function plannedDayInfo(e, checkedVal) {
+// その月のリストに載っている予定支出・デフォルトは、その月の支出として固定する。
+// 日付（'YYYY-MM-DD'）が月の外なら null（inMonthKey）／月の端に寄せる（clampToMonth）
+function inMonthKey(k, year, month) {
+  if (!k) return null;
+  return (k >= dateKeyOf(periodStart(year, month)) && k <= dateKeyOf(periodEnd(year, month))) ? k : null;
+}
+function clampToMonth(k, year, month) {
+  const s = dateKeyOf(periodStart(year, month)), e = dateKeyOf(periodEnd(year, month));
+  return k < s ? s : (k > e ? e : k);
+}
+// チェック済みの日付：チェックした日。月の外でチェックした場合は設定日、設定日もなければ月の端（月末/月初）
+function checkedDayKey(checkedVal, setKey, year, month) {
+  if (typeof checkedVal === 'string') {
+    return inMonthKey(checkedVal, year, month) || setKey || clampToMonth(checkedVal, year, month);
+  }
+  return setKey; // 古いデータ（true）は設定日
+}
+
+// 予定支出の日別カレンダー上の日付と状態（actual = 実績 / plan = 予定）。year/month はリストに載っている月
+// チェック済み → チェックした日に実績。未チェックで日付あり → 設定日に予定
+function plannedDayInfo(e, checkedVal, year, month) {
+  const setKey = e.dateKey ? clampToMonth(e.dateKey, year, month) : null;
   if (checkedVal) {
-    const k = typeof checkedVal === 'string' ? checkedVal : e.dateKey;
+    const k = checkedDayKey(checkedVal, setKey, year, month);
     return k ? { key: k, plan: false } : null;
   }
-  return e.dateKey ? { key: e.dateKey, plan: true } : null;
+  return setKey ? { key: setKey, plan: true } : null;
 }
-// デフォルトの日別カレンダー上の日付と状態（括り year/month の中で）
+// デフォルトの日別カレンダー上の日付と状態（year/month の月の中で）
 function defaultDayInfo(eff, checkedVal, year, month) {
   const dayKey = eff.day ? dateKeyOf(defaultDayDate(eff.day, year, month)) : null;
   if (checkedVal) {
-    const k = typeof checkedVal === 'string' ? checkedVal : dayKey;
+    const k = checkedDayKey(checkedVal, dayKey, year, month);
     return k ? { key: k, plan: false } : null;
   }
   return dayKey ? { key: dayKey, plan: true } : null;
@@ -1666,9 +1685,9 @@ function openEditPlanned(id) {
   if (!e) return;
   editTarget = { type: 'plannedExpense', id };
   setEditIncomeOption(false);
-  // 表示中の日付（チェック済みならチェックした日、未チェックなら設定日）の月で固定。日付がなければ表示中の月
-  const info = plannedDayInfo(e, (d.checkedPlanned || {})[id]);
-  const p = info ? info.key.split('-').map(Number) : [state.currentYear, state.currentMonth, ''];
+  // 月はリストに載っている月で固定。日は表示中の日付（チェック済みならチェックした日、未チェックなら設定日）
+  const info = plannedDayInfo(e, (d.checkedPlanned || {})[id], state.currentYear, state.currentMonth);
+  const p = [state.currentYear, state.currentMonth, info ? +info.key.split('-')[2] : ''];
   editTarget.baseYear = p[0];
   editTarget.baseMonth = p[1];
   document.getElementById('edit-date-row').style.display = 'flex';
@@ -1702,11 +1721,11 @@ function openEditDefault(defId) {
   const effective = getEffectiveDefault(base, overrides);
   editTarget = { type: 'default', defId };
   setEditIncomeOption(false);
-  // チェック済み（チェックした日を記録）ならその日付、そうでなければこの月の日
-  const checkedVal = (d.checkedDefaults || {})[defId];
-  const ck = typeof checkedVal === 'string' ? checkedVal.split('-').map(Number) : null;
-  editTarget.baseYear = ck ? ck[0] : state.currentYear;
-  editTarget.baseMonth = ck ? ck[1] : state.currentMonth;
+  // 月はリストに載っている月で固定。日は表示中の日付（チェック済みならチェックした日、未チェックならこの月の日）
+  const info = defaultDayInfo(effective, (d.checkedDefaults || {})[defId], state.currentYear, state.currentMonth);
+  const ck = info && (d.checkedDefaults || {})[defId] ? info.key.split('-').map(Number) : null;
+  editTarget.baseYear = state.currentYear;
+  editTarget.baseMonth = state.currentMonth;
   document.getElementById('edit-date-row').style.display = 'flex';
   document.getElementById('edit-month-label').textContent = `${editTarget.baseMonth}月`;
   fillDaySelect('edit-day', 'なし', ck ? ck[2] : (effective.day || ''));
@@ -2509,7 +2528,7 @@ function renderDaily() {
     const md = state.data[mk];
     const [my, mm] = mk.split('-').map(Number);
     const checkedP = md.checkedPlanned || {};
-    (md.plannedExpenses || []).forEach(e => addDay(plannedDayInfo(e, checkedP[e.id]), e, '予定'));
+    (md.plannedExpenses || []).forEach(e => addDay(plannedDayInfo(e, checkedP[e.id], my, mm), e, '予定'));
     const checkedD = md.checkedDefaults || {};
     const ov = md.overrides || {};
     (state.settings.defaults || []).filter(e => (e.since || '2026-03') <= mk).forEach(base => {
